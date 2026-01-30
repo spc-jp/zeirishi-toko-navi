@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>税理士 投稿ナビ Pro</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1', // Indigo
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#312e81',
+                        },
+                        surface: '#f8fafc',
+                    },
+                    boxShadow: {
+                        'soft': '0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03)',
+                        'card': '0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.025)',
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Lucide Icons (Vanilla JS version) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f1f5f9; /* Slate 100 */
+            color: #334155; /* Slate 700 */
+        }
+        
+        /* Glassmorphism utilities */
+        .glass {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+
+        /* Animation */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        
+        /* Toggle Switch */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #4f46e5;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #4f46e5;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        // --- Constants & Data ---
+
+        // タブ構成を2段に変更（要望に合わせて再編）
+        const TAB_ROWS = [
+            // 1段目: 主要SNS + 実務(LINE/MEO)
+            [
+                { id: 'insta', label: 'Instagram', icon: 'Instagram' },
+                { id: 'fb', label: 'Facebook', icon: 'Facebook' },
+                { id: 'x', label: 'X (Twitter)', icon: 'Twitter' },
+                { id: 'line', label: 'LINE配信', icon: 'MessageCircle' },
+                { id: 'gbp', label: 'Googleマップ', icon: 'MapPin' },
+            ],
+            // 2段目: テンプレ・制作・ノウハウ・画像ホルダー
+            [
+                { id: 'reply', label: '返信テンプレ', icon: 'Reply' },
+                { id: 'review', label: '口コミ返信', icon: 'Star' },
+                { id: 'photo_tips', label: '撮影・投稿ポイント', icon: 'Camera' }, // 統合
+                { id: 'image_holder', label: '画像ホルダー', icon: 'Image' }, // 新規追加
+            ]
+        ];
+
+        const POST_TYPES = [
+            { id: 'reminder', label: '期限リマインド' },
+            { id: 'request', label: '書類提出依頼' },
+            { id: 'faq', label: 'よくある質問解説' },
+            { id: 'case', label: '事例紹介（匿名）' },
+            { id: 'seminar', label: 'セミナー告知' },
+            { id: 'hiring', label: '採用情報' },
+        ];
+
+        const TONES = [
+            { id: 'gentle', label: 'やさしい・寄り添う' },
+            { id: 'formal', label: 'きっちり・丁寧' },
+            { id: 'friendly', label: '親しみ・くだけた' },
+        ];
+
+        // 税務カレンダー (月別ネタ)
+        const SEASONAL_EVENTS = {
+            1: [
+                { title: '法定調書の提出準備', target: '法人・個人事業主', point: '1月末が期限です。早めの準備を！' },
+                { title: '償却資産税の申告', target: '設備投資をした方', point: '1月31日までに申告が必要です。' },
+                { title: '確定申告の準備開始', target: '個人事業主', point: '領収書の整理、終わっていますか？' },
+                { title: '新年のご挨拶', target: '全クライアント', point: '本年も伴走いたします。' },
+            ],
+            2: [
+                { title: '確定申告の必要書類', target: '個人事業主', point: '控除証明書の漏れがないか確認を。' },
+                { title: '医療費控除の活用', target: '医療費が多い方', point: '家族分も合算可能です。' },
+                { title: '還付申告について', target: '退職者・ローン利用者', point: '払いすぎた税金が戻るかも。' },
+                { title: '申告会場の混雑注意', target: '一般の方', point: 'e-Taxなら自宅から完了します。' },
+            ],
+            3: [
+                { title: '確定申告締切間近', target: '未提出の方', point: '3月15日が期限です！' },
+                { title: '消費税の納税', target: '課税事業者', point: '振替納税の手続きはお済みですか？' },
+                { title: '決算前の最終確認', target: '3月決算法人', point: '節税対策は今月中に実行を。' },
+                { title: '新年度の資金繰り', target: '経営者', point: '事業計画の見直しをしましょう。' },
+            ],
+            4: [
+                { title: '新年度のご挨拶', target: '顧問先様', point: '新体制でのサポートを開始します。' },
+                { title: '固定資産税の通知', target: '不動産オーナー', point: '納税通知書が届く時期です。' },
+                { title: '3月決算の進捗', target: '3月決算法人', point: '決算作業が本格化しています。' },
+                { title: '新入社員の税手続き', target: '雇用主', point: '扶養控除申告書の回収など。' },
+            ],
+            5: [
+                { title: '3月決算の申告期限', target: '3月決算法人', point: '今月末が申告・納税期限です。' },
+                { title: '自動車税の納税', target: '車両保有者', point: '5月末までに納付が必要です。' },
+                { title: '住民税の特別徴収通知', target: '給与担当者', point: '6月からの天引き額が変わります。' },
+                { title: '中間申告の案内', target: '該当法人', point: '前期納税額に応じた中間納付です。' },
+            ],
+            6: [
+                { title: '住民税の切替時期', target: '従業員様', point: '手取り額が変わる可能性があります。' },
+                { title: '源泉所得税の特例', target: '小規模事業者', point: '納期の特例は7月10日まで。' },
+                { title: '労働保険の年度更新', target: '雇用主', point: '申告・納付の準備はお早めに。' },
+                { title: '路線価の発表', target: '相続対策検討の方', point: '土地評価額の目安がわかります。' },
+            ],
+            7: [
+                { title: '源泉所得税の納付', target: '納期特例適用者', point: '7月10日までに納付が必要です。' },
+                { title: '社会保険の算定基礎', target: '社会保険加入事業所', point: '4-6月の給与で決定します。' },
+                { title: '夏季休業のお知らせ', target: '全クライアント', point: 'お盆期間の営業について。' },
+                { title: '半期の振り返り', target: '経営者', point: '上半期の業績確認と後半の対策。' },
+            ],
+            8: [
+                { title: '個人事業税の納税', target: '個人事業主', point: '第1期分の納付書が届きます。' },
+                { title: 'インボイスの再確認', target: '課税事業者', point: '登録状況や請求書の見直しを。' },
+                { title: '最低賃金の改定情報', target: '雇用主', point: '10月からの改定に備えましょう。' },
+                { title: '税務調査のシーズン', target: '法人・個人', point: '秋は調査が増える時期です。' },
+            ],
+            9: [
+                { title: '決算対策（9月決算）', target: '9月決算法人', point: '期末に向けた最終調整を。' },
+                { title: '基準地価の発表', target: '不動産関係', point: '土地取引の目安になります。' },
+                { title: '年末調整の準備序盤', target: '給与担当者', point: '今年の改正点を確認しましょう。' },
+                { title: '秋のセミナー案内', target: '経営者・起業家', point: '経営力アップの勉強会開催。' },
+            ],
+            10: [
+                { title: '最低賃金の適用開始', target: '雇用主', point: '給与計算の単価変更を忘れずに。' },
+                { title: '年末調整の書類配布', target: '従業員様', point: '保険料控除証明書の保管を。' },
+                { title: '中間申告（3月決算）', target: '3月決算法人', point: '中間納税の時期です。' },
+                { title: 'インボイス開始月(当時)', target: '全事業者', point: '制度運用の再チェックを。' },
+            ],
+            11: [
+                { title: '年末調整の回収', target: '給与担当者', point: '書類の回収・チェックのピーク。' },
+                { title: '個人事業税（2期）', target: '個人事業主', point: '第2期分の納付をお忘れなく。' },
+                { title: '冬のボーナス計算', target: '雇用主', point: '賞与支払届の提出も必要です。' },
+                { title: 'カレンダー配布', target: '顧問先様', point: '来年のカレンダーをお配りします。' },
+            ],
+            12: [
+                { title: '年末調整の最終処理', target: '給与担当者', point: '年内の計算完了を目指します。' },
+                { title: '大掃除・納会', target: '事務所情報', point: '年末年始の営業日のお知らせ。' },
+                { title: 'ふるさと納税の期限', target: '個人の方', point: '12月31日までの決済が必要です。' },
+                { title: '償却資産の確認', target: '設備投資した方', point: '来月申告の資産リストアップ。' },
+            ],
+        };
+
+        // --- Icons Component (Corrected for Vanilla Lucide) ---
+        const Icon = ({ name, size = 20, className = "" }) => {
+            const containerRef = useRef(null);
+
+            useEffect(() => {
+                if (!window.lucide || !window.lucide.icons) return;
+                const iconDef = window.lucide.icons[name];
+                const finalIconDef = iconDef || window.lucide.icons['HelpCircle'] || null;
+
+                if (finalIconDef && window.lucide.createElement && containerRef.current) {
+                    const svg = window.lucide.createElement(finalIconDef);
+                    svg.setAttribute('width', size);
+                    svg.setAttribute('height', size);
+                    const baseClass = `lucide lucide-${name}`;
+                    svg.setAttribute('class', className ? `${baseClass} ${className}` : baseClass);
+                    containerRef.current.innerHTML = '';
+                    containerRef.current.appendChild(svg);
+                }
+            }, [name, size, className]);
+
+            return <span ref={containerRef} className="inline-flex items-center justify-center select-none" style={{ width: size, height: size }} />;
+        };
+
+        // --- Helper: Speech Recognition ---
+        const useSpeechRecognition = (onResult) => {
+            const [isListening, setIsListening] = useState(false);
+            const [isSupported, setIsSupported] = useState(false);
+
+            useEffect(() => {
+                if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                    setIsSupported(true);
+                }
+            }, []);
+
+            const startListening = () => {
+                if (!isSupported) {
+                    alert('お使いのブラウザは音声入力に対応していません。Google Chromeなどをご利用ください。');
+                    return;
+                }
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                const recognition = new SpeechRecognition();
+                recognition.lang = 'ja-JP';
+                recognition.interimResults = false;
+                recognition.maxAlternatives = 1;
+
+                recognition.onstart = () => setIsListening(true);
+                recognition.onend = () => setIsListening(false);
+                recognition.onerror = (event) => {
+                    console.error("Speech error", event.error);
+                    setIsListening(false);
+                };
+                recognition.onresult = (event) => {
+                    const transcript = event.results[0][0].transcript;
+                    onResult(transcript);
+                };
+
+                recognition.start();
+            };
+
+            return { isListening, isSupported, startListening };
+        };
+
+        const SpeechInputButton = ({ onInput, className = "" }) => {
+            const { isListening, isSupported, startListening } = useSpeechRecognition(onInput);
+            if (!isSupported) return null;
+            return (
+                <button
+                    type="button"
+                    onClick={startListening}
+                    className={`absolute right-3 top-1/2 transform -translate-y-1/2 p-2 rounded-full transition-all duration-200 ${
+                        isListening ? 'bg-red-100 text-red-600 scale-110 shadow-md' : 'text-slate-400 hover:text-primary-600 hover:bg-slate-100'
+                    } ${className}`}
+                    title="音声入力"
+                >
+                    <Icon name={isListening ? "MicOff" : "Mic"} size={18} />
+                </button>
+            );
+        };
+
+        // --- Components ---
+
+        const Toast = ({ message, onClose }) => {
+            useEffect(() => {
+                const timer = setTimeout(onClose, 3000);
+                return () => clearTimeout(timer);
+            }, [onClose]);
+
+            return (
+                <div className="fixed bottom-6 right-6 bg-slate-800 text-white px-5 py-3 rounded-lg shadow-xl flex items-center gap-3 animate-fade-in z-[60] border border-slate-700/50">
+                    <Icon name="CheckCircle" size={20} className="text-emerald-400" />
+                    <span className="font-medium">{message}</span>
+                </div>
+            );
+        };
+
+        const Modal = ({ isOpen, onClose, title, children }) => {
+            if (!isOpen) return null;
+            return (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in" onClick={onClose}>
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto transform transition-all" onClick={e => e.stopPropagation()}>
+                        <div className="flex justify-between items-center p-5 border-b border-slate-100 sticky top-0 bg-white z-10">
+                            <h3 className="font-bold text-lg text-slate-800">{title}</h3>
+                            <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors"><Icon name="X" size={20}/></button>
+                        </div>
+                        <div className="p-6">
+                            {children}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            // State
+            const [activeTab, setActiveTab] = useState('insta');
+            const [toast, setToast] = useState(null);
+            const [showSettings, setShowSettings] = useState(false);
+            const [showHistory, setShowHistory] = useState(false);
+            const [showHelp, setShowHelp] = useState(false);
+            const [currentMonth, setCurrentMonth] = useState(new Date().getMonth() + 1);
+            
+            // 選択されたカレンダーイベントのタイトルを保持するState
+            const [activeEventTitle, setActiveEventTitle] = useState(null);
+
+            const [formData, setFormData] = useState({
+                topic: '',
+                target: '',
+                pain: '',
+                keyPoint: '',
+                cta: '',
+                region: '',
+                postType: 'faq',
+                tone: 'gentle',
+            });
+
+            // Settings State with new fields
+            const [settings, setSettings] = useState({
+                signature: '----------------------------\n〇〇税理士事務所\n住所：東京都八王子市...\nTEL：03-xxxx-xxxx\n----------------------------',
+                ngWords: '絶対,必ず儲かる,元本保証,節税スキーム',
+                disclaimer: true,
+                disclaimerText: '※本投稿は一般的な情報です。個別の状況により異なりますので、詳細はご相談ください。',
+                officeInfo: '📍 東京都八王子市明神町...\n📞 042-xxx-xxxx\n🕘 平日 9:00-18:00', 
+                companyName: '',
+                website: '',
+                contactUrl: '',
+                imageHolder1: '', // URL 1
+                imageHolder2: '', // URL 2
+            });
+
+            const [history, setHistory] = useState([]);
+            const [generatedText, setGeneratedText] = useState('');
+
+            const previewRef = useRef(null);
+            // カレンダーのスクロールコンテナ用Ref
+            const calendarScrollRef = useRef(null);
+            
+            const scrollToPreview = () => {
+                previewRef.current?.scrollIntoView({ behavior: 'smooth' });
+            };
+
+            useEffect(() => {
+                const savedHistory = localStorage.getItem('taxSocialHistory');
+                if (savedHistory) setHistory(JSON.parse(savedHistory));
+                
+                const savedSettings = localStorage.getItem('taxSocialSettings');
+                if (savedSettings) setSettings(prev => ({...prev, ...JSON.parse(savedSettings)}));
+            }, []);
+
+            useEffect(() => {
+                handleGenerate();
+            }, [formData, activeTab, settings]);
+
+            // 月が変更されたらカレンダーのスクロール位置を左端に戻す
+            useEffect(() => {
+                if (calendarScrollRef.current) {
+                    calendarScrollRef.current.scrollLeft = 0;
+                }
+            }, [currentMonth]);
+
+            const showToast = (msg) => {
+                setToast(msg);
+            };
+
+            const handleInputChange = (field, value) => {
+                setFormData(prev => ({ ...prev, [field]: value }));
+                // 手動入力されたらカレンダー選択状態を解除する（任意）
+                if (field === 'topic') setActiveEventTitle(null);
+            };
+
+            const handleSettingChange = (field, value) => {
+                const newSettings = { ...settings, [field]: value };
+                setSettings(newSettings);
+                localStorage.setItem('taxSocialSettings', JSON.stringify(newSettings));
+            };
+
+            const saveToHistory = () => {
+                if (!formData.topic) {
+                    showToast('トピックが空のため保存できません');
+                    return;
+                }
+                const newEntry = {
+                    id: Date.now(),
+                    date: new Date().toLocaleString(),
+                    data: { ...formData },
+                    tab: activeTab
+                };
+                const newHistory = [newEntry, ...history].slice(0, 50);
+                setHistory(newHistory);
+                localStorage.setItem('taxSocialHistory', JSON.stringify(newHistory));
+                showToast('履歴に保存しました');
+            };
+
+            const restoreHistory = (entry) => {
+                setFormData(entry.data);
+                setActiveTab(entry.tab);
+                setShowHistory(false);
+                showToast('履歴を復元しました');
+            };
+
+            const applySeasonal = (item) => {
+                setFormData(prev => ({
+                    ...prev,
+                    topic: item.title,
+                    target: item.target,
+                    keyPoint: item.point,
+                    pain: item.title.includes('準備') ? '何から始めればいいかわからない' : '期限や手続きが不安',
+                }));
+                setActiveEventTitle(item.title); // 選択状態をセット
+                showToast(`「${item.title}」をセットしました`);
+            };
+
+            const handleGenerate = () => {
+                const { topic, target, pain, keyPoint, cta, region, postType, tone } = formData;
+                const { signature, ngWords, disclaimer, disclaimerText, officeInfo, companyName, website, contactUrl } = settings;
+
+                const ngList = ngWords.split(',').map(w => w.trim()).filter(w => w);
+                const allText = `${topic} ${pain} ${keyPoint}`.toLowerCase();
+                const foundNg = ngList.filter(ng => allText.includes(ng.toLowerCase()));
+                
+                let warning = '';
+                if (foundNg.length > 0) {
+                    warning = `⚠️ NGワードが含まれています: ${foundNg.join(', ')}\n\n`;
+                }
+
+                // photo_tipsとimage_holderはテキスト生成対象外または専用処理
+                if (activeTab === 'photo_tips' || activeTab === 'image_holder') {
+                    // Logic handled in switch or render
+                } else if (!topic) {
+                    setGeneratedText('（トピックを入力するとプレビューが表示されます）');
+                    return;
+                }
+
+                const tonePrefix = tone === 'gentle' ? 'ご安心ください。' : tone === 'friendly' ? '実はこれ、ポイントなんです！' : '以下の点にご留意ください。';
+                const toneSuffix = tone === 'gentle' ? 'お困りの際は、お気軽にご連絡くださいね。' : tone === 'friendly' ? '一緒に頑張りましょう！' : '詳しくは当事務所までお問い合わせください。';
+                const greeting = tone === 'formal' ? 'お世話になっております。' : tone === 'friendly' ? 'こんにちは！' : 'みなさん、こんにちは。';
+
+                // --- Office Info Construction ---
+                let finalOfficeInfo = '';
+                const parts = [];
+                if (companyName) parts.push(`【${companyName}】`);
+                if (officeInfo) parts.push(officeInfo); // Free text address etc.
+                if (website) parts.push(`🌐 ${website}`);
+                if (contactUrl) parts.push(`✉️ お問い合わせ: ${contactUrl}`);
+                
+                finalOfficeInfo = parts.join('\n');
+                // --------------------------------
+
+                let content = '';
+                const disclaimerBlock = disclaimer ? `\n\n${disclaimerText}` : '';
+
+                switch (activeTab) {
+                    case 'insta':
+                        content = `${topic}\n\n${greeting}\n${region ? `${region}の` : ''}${companyName || '税理士事務所'}です。\n\n「${topic}」について、\n${pain ? `「${pain}」とお悩みではありませんか？` : ''}\n\n今日のポイントは...\n👇\n\n${keyPoint}\n\n${tonePrefix}\n\n━━━━━━━━━━━━━━\n${cta ? `✅ ${cta}\n` : ''}${finalOfficeInfo}\n━━━━━━━━━━━━━━\n${disclaimerBlock}\n\n#税理士 #税金 #${topic} ${region ? `#${region} ` : ''}#経営 #確定申告 #節税 #会計事務所`;
+                        break;
+                    case 'fb':
+                        content = `${greeting}\n\n【${topic}について】\n\n${target ? `${target}の皆様へ、` : ''}\n${pain ? `${pain}というご相談をよくいただきます。` : ''}\n\n専門家の視点からお伝えしたい重要なポイントは、\n「${keyPoint}」\nということです。\n\n${postType === 'reminder' ? '期限が迫っていますので、お早めの対応をお勧めします。' : ''}\n${postType === 'request' ? 'お手元の資料のご確認をお願いいたします。' : ''}\n\n${toneSuffix}\n\nもしご不明な点があれば、コメントやメッセージでいつでもご連絡ください。\n${cta ? `\n🔗 ${cta}` : ''}\n${disclaimerBlock}\n\n${signature}`;
+                        break;
+                    case 'x':
+                        content = `【${topic}】\n\n${pain ? `${pain}という方へ。` : ''}\n結論から言うと「${keyPoint}」です。\n\n${tonePrefix}\n${postType === 'reminder' ? `期限厳守でお願いします！` : ''}\n\n詳細はこちら👇\n${cta || (website ? website : '（プロフィールへ）')}\n\n#税理士 ${region ? `#${region} ` : ''}#${topic}`;
+                        break;
+                    case 'line':
+                        content = `【重要】${topic}\n\n${greeting}\n\n${keyPoint}\n\n${pain ? `※${pain}という方は要注意です。` : ''}\n\n${postType === 'request' ? '📷 資料の写真をこのLINEに送ってください！' : '📅 予約はこちらから可能です。'}\n\n${cta || contactUrl || 'https://example.com'}\n\n${finalOfficeInfo}`;
+                        break;
+                    case 'gbp':
+                        content = `${topic}｜${region || '地元'}の税理士相談\n\n${greeting}\n${region ? `${region}で活動する` : ''}${companyName || '税理士事務所'}です。\n\n今の時期、${target || 'お客様'}から「${topic}」に関するご相談が増えています。\n\nプロのアドバイスとしては、\n「${keyPoint}」\nを意識していただくことが大切です。\n\n${toneSuffix}\n\n当事務所では無料相談を実施中です。\n${pain ? `「${pain}」という方も、まずは一度お話をお聞かせください。` : ''}\n\n【ご予約・お問い合わせ】\n${cta || contactUrl || 'プロフィール画面の「電話」「予約」ボタンからどうぞ！'}\n\n${finalOfficeInfo}\n${disclaimerBlock}`;
+                        break;
+                    case 'reply':
+                        content = `【返信テンプレート集 - ${topic}関連】\n\n■初回問い合わせ（DM/LINE）\nお問い合わせありがとうございます。\n${companyName ? `${companyName}の` : ''}担当者です。\n${topic}の件ですね、承知いたしました。\nまずは現在の状況を簡単にお伺いできればと思います。\n面談（Zoom/対面）にて詳しくお話しすることも可能です。\nご都合の良い日時はございますか？\n\n■資料送付の依頼\nお世話になっております。\n${topic}の手続きにあたり、以下の資料が必要となります。\n・${keyPoint || '該当する書類'}\nお手隙の際にご確認いただけますでしょうか。\nよろしくお願いいたします。\n\n■日程調整\nご連絡ありがとうございます。\n${topic}のお打ち合わせの件、以下の日程はいかがでしょうか？\n[候補日1]\n[候補日2]\nご確認のほどよろしくお願いいたします。`;
+                        break;
+                    case 'review':
+                        content = `【口コミ返信テンプレート】\n\n★高評価への返信\nこの度は温かい口コミをありがとうございます！\n${topic ? `${topic}の件、` : ''}お役に立てて光栄です。\n今後も${target || 'お客様'}の事業発展に貢献できるよう努めます。\nまた何かあればいつでもご相談ください！\n\n★ご意見への返信（丁寧）\n貴重なご意見をいただきありがとうございます。\nこの度は${pain || '不快な思いをさせてしまい'}申し訳ございません。\n頂いたご意見を真摯に受け止め、事務所全体の改善に努めてまいります。\nもしよろしければ、詳細を直接お伺いできますでしょうか。\n\n★一般的な返信\nご来所ありがとうございます。\n${region ? `${region}で` : ''}地域に根差したサポートを心がけております。\n税務のことでお困りの際は、またいつでもお声がけください。\n\n${companyName || ''}`;
+                        break;
+                    case 'photo_tips':
+                        content = `【保存版】税理士事務所向け SNS撮影・投稿ポイント & デザイナー指示書\n\n` +
+                            `■作成する画像サイズ（推奨）\n` +
+                            `・Instagram：1080×1350px (4:5) または 1080×1080px (1:1)\n` +
+                            `・Facebook：1200×630px (1.91:1) または 1080×1080px (1:1)\n` +
+                            `・X (Twitter)：1600×900px (16:9)\n` +
+                            `・LINE配信：1040×1040px (1:1)\n` +
+                            `・Googleマップ：720×720px以上 (1:1 または 4:3)\n\n` +
+                            `-------------------\n\n` +
+                            `■画像作成用テキスト指示（Canva/デザイナー用）\n` +
+                            `[タイトル] ${topic}\n` +
+                            `[サブタイトル] ${pain || target || '知らないと損する？！'}\n` +
+                            `[メインビジュアル] ${tone === 'gentle' ? '笑顔の税理士、安心感のあるイラスト' : '書類、電卓、きっちりしたイメージ'}\n` +
+                            `[本文要約] ・${keyPoint}\n` +
+                            `[CTA] ${cta || '「相談したい」と思ったらプロフのリンクへ！'}\n\n` +
+                            `-------------------\n\n` +
+                            `■ スマホ撮影の基本\n` +
+                            `・レンズを拭く：撮影前に必ずクロスで拭きましょう。これだけで画質が劇的に変わります。\n` +
+                            `・グリッド線：スマホ設定でグリッドを出し、水平垂直を意識するとプロっぽくなります。\n\n` +
+                            `■ シチュエーション別撮影ポイント\n` +
+                            `【外観】\n` +
+                            `・晴れた日の順光で：青空を入れると好印象。建物全体が入るよう少し離れて。\n` +
+                            `・看板アップ：事務所名の入った看板も、背景をぼかす（ポートレートモード）とおしゃれに。\n\n` +
+                            `【内観】\n` +
+                            `・広角レンズ：部屋の四隅から撮ると広く見えます。\n` +
+                            `・整理整頓：机の上は片付け、観葉植物などを手前に入れて奥行きを出しましょう。\n` +
+                            `・明るさ：部屋の電気を全部つけ、窓のカーテンも開けて明るく。\n\n` +
+                            `【人（スタッフ・所長）】\n` +
+                            `・自然光：窓際で、顔に光が当たるように（逆光は顔が暗くなるのでNG）。\n` +
+                            `・目線：カメラレンズの少し上を見ると、目がぱっちり写ります。\n` +
+                            `・作業風景：PCに向かう横顔や、資料を見ている自然な姿も信頼感アップ。\n\n` +
+                            `■ 動画（リール・TikTok）のコツ\n` +
+                            `・冒頭3秒勝負：「これから〇〇について話します」より「〇〇だと損します！」と結論から。\n` +
+                            `・テロップ：無音で見る人が多いので、重要な単語は文字を入れましょう。\n` +
+                            `・目線：画面の中の自分ではなく、カメラのレンズを見つめて話してください。\n\n` +
+                            `※このテキストをコピーして、所内の運用マニュアルとしてご活用ください。`;
+                        break;
+                    case 'image_holder':
+                        // テキスト生成なし（レンダリング側で画像を表示）
+                        content = '';
+                        break;
+                    default:
+                        content = '';
+                }
+                setGeneratedText(warning + content);
+            };
+
+            const copyToClipboard = () => {
+                if (!generatedText) return;
+                navigator.clipboard.writeText(generatedText).then(() => {
+                    showToast('コピーしました！');
+                });
+            };
+
+            // --- Render ---
+            return (
+                <div className="min-h-screen pb-10 sm:pb-0 relative text-slate-700 bg-slate-50/50">
+                    {/* Header */}
+                    <header className="bg-gradient-to-r from-slate-900 via-primary-900 to-slate-900 text-white shadow-xl sticky top-0 z-40 border-b border-slate-700/50">
+                        <div className="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
+                            <div className="flex items-center gap-3">
+                                <div className="bg-white/10 backdrop-blur-sm p-2 rounded-xl shadow-inner border border-white/10">
+                                    <Icon name="Calculator" className="text-primary-100" size={22} />
+                                </div>
+                                <div>
+                                    <h1 className="font-bold text-lg md:text-xl tracking-tight leading-tight text-white">税理士 投稿ナビ <span className="text-primary-300">Pro</span></h1>
+                                    <p className="text-[10px] text-slate-300 tracking-wider hidden sm:block">PROFESSIONAL SNS GENERATOR</p>
+                                </div>
+                            </div>
+                            <div className="flex gap-2">
+                                <button onClick={() => setShowHelp(true)} className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 rounded-lg transition-all border border-white/5 text-sm font-medium">
+                                    <Icon name="HelpCircle" size={16} /> <span className="hidden sm:inline">使い方</span>
+                                </button>
+                                <button onClick={() => setShowHistory(true)} className="p-2 hover:bg-white/10 rounded-lg transition text-slate-200 hover:text-white" title="履歴">
+                                    <Icon name="History" size={20} />
+                                </button>
+                                <button onClick={() => setShowSettings(true)} className="p-2 hover:bg-white/10 rounded-lg transition text-slate-200 hover:text-white" title="設定">
+                                    <Icon name="Settings" size={20} />
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    <div className="max-w-full mx-auto sm:h-[calc(100vh-64px)] sm:overflow-hidden">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 h-full">
+                            
+                            {/* LEFT COLUMN: Inputs */}
+                            <div className="sm:col-span-5 lg:col-span-4 bg-white sm:border-r border-slate-200 h-full overflow-y-auto custom-scrollbar shadow-[4px_0_24px_rgba(0,0,0,0.02)] z-10">
+                                <div className="p-5 space-y-8 pb-24 sm:pb-10">
+                                    
+                                    {/* Seasonal Selector */}
+                                    <section className="bg-slate-50/80 p-4 rounded-2xl border border-slate-100 shadow-sm">
+                                        <div className="flex justify-between items-center mb-3">
+                                            <h2 className="text-sm font-bold text-slate-600 flex items-center gap-2">
+                                                <Icon name="Calendar" size={16} className="text-primary-500" /> 税務カレンダー
+                                            </h2>
+                                            <div className="relative">
+                                                <select 
+                                                    className="text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-lg py-1 pl-2 pr-6 focus:ring-2 focus:ring-primary-500 outline-none appearance-none cursor-pointer hover:bg-slate-50 transition"
+                                                    value={currentMonth}
+                                                    onChange={(e) => {
+                                                        setCurrentMonth(parseInt(e.target.value));
+                                                        setActiveEventTitle(null); // 月変更時に選択状態リセット
+                                                    }}
+                                                >
+                                                    {[...Array(12)].map((_, i) => (
+                                                        <option key={i+1} value={i+1}>{i+1}月</option>
+                                                    ))}
+                                                </select>
+                                                <Icon name="ChevronDown" size={16} className="absolute right-2 top-1.5 text-slate-400 pointer-events-none" />
+                                            </div>
+                                        </div>
+                                        <div ref={calendarScrollRef} className="flex gap-2 overflow-x-auto pb-2 -mx-2 px-2 custom-scrollbar scroll-smooth">
+                                            {SEASONAL_EVENTS[currentMonth]?.map((item, idx) => {
+                                                const isActive = activeEventTitle === item.title;
+                                                return (
+                                                    <button
+                                                        key={idx}
+                                                        onClick={() => applySeasonal(item)}
+                                                        className={`flex-shrink-0 border text-xs px-3 py-2.5 rounded-xl text-left w-36 transition-all duration-200 flex flex-col gap-1.5 shadow-sm group
+                                                            ${isActive 
+                                                                ? 'bg-primary-50 border-primary-500 ring-1 ring-primary-500' // Active Styles
+                                                                : 'bg-white border-slate-200 hover:bg-primary-50 hover:border-primary-200' // Default Styles
+                                                            }
+                                                        `}
+                                                    >
+                                                        <span className={`font-bold line-clamp-2 transition-colors ${isActive ? 'text-primary-700' : 'text-slate-700 group-hover:text-primary-700'}`}>{item.title}</span>
+                                                        <span className={`text-[10px] flex items-center gap-1 ${isActive ? 'text-primary-600' : 'text-slate-400 group-hover:text-primary-500'}`}>
+                                                            <span className={`w-1 h-1 rounded-full ${isActive ? 'bg-primary-500' : 'bg-slate-300 group-hover:bg-primary-400'}`}></span>
+                                                            {item.target}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </section>
+
+                                    {/* Main Form */}
+                                    <div className="space-y-6">
+                                        
+                                        {/* Selectors */}
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div className="space-y-1.5">
+                                                <label className="text-xs font-bold text-slate-500 ml-1">投稿種別</label>
+                                                <div className="relative group">
+                                                    <select
+                                                        value={formData.postType}
+                                                        onChange={(e) => handleInputChange('postType', e.target.value)}
+                                                        className="w-full bg-white border border-slate-200 rounded-xl p-3 text-sm appearance-none focus:ring-2 focus:ring-primary-100 focus:border-primary-500 outline-none transition-all shadow-sm group-hover:border-slate-300 font-medium text-slate-700"
+                                                    >
+                                                        {POST_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+                                                    </select>
+                                                    <Icon name="ChevronDown" size={16} className="absolute right-3 top-3.5 text-slate-400 pointer-events-none" />
+                                                </div>
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <label className="text-xs font-bold text-slate-500 ml-1">トーン</label>
+                                                <div className="relative group">
+                                                    <select
+                                                        value={formData.tone}
+                                                        onChange={(e) => handleInputChange('tone', e.target.value)}
+                                                        className="w-full bg-white border border-slate-200 rounded-xl p-3 text-sm appearance-none focus:ring-2 focus:ring-primary-100 focus:border-primary-500 outline-none transition-all shadow-sm group-hover:border-slate-300 font-medium text-slate-700"
+                                                    >
+                                                        {TONES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+                                                    </select>
+                                                    <Icon name="ChevronDown" size={16} className="absolute right-3 top-3.5 text-slate-400 pointer-events-none" />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Topic (Primary) */}
+                                        <div className="space-y-1.5">
+                                            <label className="text-xs font-bold text-slate-700 flex justify-between ml-1">
+                                                <span>トピック・テーマ <span className="text-red-500 text-[10px] bg-red-50 px-1 rounded ml-1">必須</span></span>
+                                            </label>
+                                            <div className="relative group">
+                                                <input
+                                                    type="text"
+                                                    value={formData.topic}
+                                                    onChange={(e) => handleInputChange('topic', e.target.value)}
+                                                    placeholder="例：確定申告の準備、インボイス対応"
+                                                    className="w-full bg-white border border-slate-300 rounded-xl p-3.5 pl-4 text-sm focus:ring-4 focus:ring-primary-500/10 focus:border-primary-500 outline-none transition-all shadow-sm font-medium pr-10 placeholder:text-slate-300"
+                                                />
+                                                <SpeechInputButton onInput={(text) => handleInputChange('topic', formData.topic + text)} />
+                                            </div>
+                                        </div>
+
+                                        {/* Details */}
+                                        <div className="space-y-4 pt-2 border-t border-slate-100">
+                                            <p className="text-xs font-bold text-slate-400 mb-2">詳細情報（任意）</p>
+                                            
+                                            <div className="space-y-1.5">
+                                                <label className="text-xs font-bold text-slate-500 ml-1">想定読者</label>
+                                                <div className="relative">
+                                                    <input
+                                                        type="text"
+                                                        value={formData.target}
+                                                        onChange={(e) => handleInputChange('target', e.target.value)}
+                                                        placeholder="例：個人事業主、創業予定の方"
+                                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm focus:bg-white focus:ring-2 focus:ring-primary-100 focus:border-primary-500 outline-none transition-all pr-10"
+                                                    />
+                                                    <SpeechInputButton onInput={(text) => handleInputChange('target', formData.target + text)} />
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-1.5">
+                                                <label className="text-xs font-bold text-slate-500 ml-1">困りごと・悩み</label>
+                                                <div className="relative">
+                                                    <textarea
+                                                        rows="2"
+                                                        value={formData.pain}
+                                                        onChange={(e) => handleInputChange('pain', e.target.value)}
+                                                        placeholder="例：何から手を付ければいいかわからない"
+                                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm focus:bg-white focus:ring-2 focus:ring-primary-100 focus:border-primary-500 outline-none transition-all pr-10 resize-none"
+                                                    ></textarea>
+                                                    <SpeechInputButton onInput={(text) => handleInputChange('pain', formData.pain + text)} />
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-1.5">
+                                                <label className="text-xs font-bold text-slate-500 ml-1">今日の要点（結論）</label>
+                                                <div className="relative">
+                                                    <textarea
+                                                        rows="2"
+                                                        value={formData.keyPoint}
+                                                        onChange={(e) => handleInputChange('keyPoint', e.target.value)}
+                                                        placeholder="例：領収書は月ごとに封筒へ入れるだけでOK"
+                                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm focus:bg-white focus:ring-2 focus:ring-primary-100 focus:border-primary-500 outline-none transition-all pr-10 resize-none"
+                                                    ></textarea>
+                                                    <SpeechInputButton onInput={(text) => handleInputChange('keyPoint', formData.keyPoint + text)} />
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-2 gap-4">
+                                                <div className="space-y-1.5">
+                                                    <label className="text-xs font-bold text-slate-500 ml-1">行動導線 (CTA)</label>
+                                                    <input
+                                                        type="text"
+                                                        value={formData.cta}
+                                                        onChange={(e) => handleInputChange('cta', e.target.value)}
+                                                        placeholder="URLや「電話」"
+                                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm focus:bg-white focus:ring-2 focus:ring-primary-100 focus:border-primary-500 outline-none transition-all"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1.5">
+                                                    <label className="text-xs font-bold text-slate-500 ml-1">地域名（MEO用）</label>
+                                                    <div className="relative">
+                                                        <input
+                                                            type="text"
+                                                            value={formData.region}
+                                                            onChange={(e) => handleInputChange('region', e.target.value)}
+                                                            placeholder="例：八王子"
+                                                            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm focus:bg-white focus:ring-2 focus:ring-primary-100 focus:border-primary-500 outline-none transition-all pr-10"
+                                                        />
+                                                        <SpeechInputButton onInput={(text) => handleInputChange('region', formData.region + text)} />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Action Buttons */}
+                                    <div className="flex gap-3 pt-4 border-t border-slate-100">
+                                        <button
+                                            onClick={saveToHistory}
+                                            className="flex-1 flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-600 py-3 rounded-xl font-bold transition text-sm group"
+                                        >
+                                            <Icon name="Save" size={16} className="text-slate-400 group-hover:text-slate-600" /> 保存
+                                        </button>
+                                        <button
+                                            onClick={() => setFormData({ topic: '', target: '', pain: '', keyPoint: '', cta: '', region: formData.region, postType: 'faq', tone: 'gentle' })}
+                                            className="flex-1 flex items-center justify-center gap-2 bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 py-3 rounded-xl font-bold transition text-sm"
+                                        >
+                                            <Icon name="Trash2" size={16} /> クリア
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* RIGHT COLUMN: Preview & Tabs */}
+                            <div ref={previewRef} className="sm:col-span-7 lg:col-span-8 bg-[#f8fafc] h-full flex flex-col sm:overflow-hidden relative">
+                                
+                                {/* Pattern Background */}
+                                <div className="absolute inset-0 z-0 opacity-40 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+
+                                {/* Tabs Container - Refreshed Design */}
+                                <div className="bg-white/80 backdrop-blur-md border-b border-slate-200 shadow-sm shrink-0 z-10">
+                                    <div className="flex flex-col">
+                                        {TAB_ROWS.map((row, rowIndex) => (
+                                            <div key={rowIndex} className="flex overflow-x-auto custom-scrollbar border-b border-slate-100 last:border-b-0 px-2">
+                                                {row.map(tab => {
+                                                    const isActive = activeTab === tab.id;
+                                                    return (
+                                                        <button
+                                                            key={tab.id}
+                                                            onClick={() => setActiveTab(tab.id)}
+                                                            className={`
+                                                                relative flex items-center gap-2 px-4 py-3 m-1 rounded-lg text-xs md:text-sm font-bold whitespace-nowrap transition-all duration-200 flex-shrink-0
+                                                                ${isActive 
+                                                                    ? 'bg-primary-600 text-white shadow-md shadow-primary-500/30' 
+                                                                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                                                                }
+                                                            `}
+                                                        >
+                                                            <Icon name={tab.icon} size={16} className={isActive ? 'text-white' : 'text-slate-400'} />
+                                                            {tab.label}
+                                                        </button>
+                                                    )
+                                                })}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Preview Area */}
+                                <div className="flex-1 p-4 md:p-8 overflow-y-auto z-10">
+                                    <div className="max-w-4xl mx-auto h-full flex flex-col gap-4">
+                                        <div className="bg-white rounded-2xl shadow-card border border-slate-100 flex-1 flex flex-col overflow-hidden relative group transition-all duration-300 hover:shadow-xl">
+                                            
+                                            {/* Preview Header */}
+                                            <div className="bg-slate-50 px-5 py-3 border-b border-slate-100 flex justify-between items-center">
+                                                <span className="text-xs font-bold text-slate-400 flex items-center gap-2">
+                                                    <Icon name={activeTab === 'image_holder' ? 'Image' : 'Eye'} size={14} /> 
+                                                    {activeTab === 'image_holder' ? '画像ホルダー' : 'プレビュー'}
+                                                    {activeTab === 'line' || activeTab === 'x' ? <span className="bg-orange-100 text-orange-600 px-2 py-0.5 rounded text-[10px]">短文推奨</span> : null}
+                                                </span>
+                                                <span className="flex items-center gap-3">
+                                                    {activeTab !== 'image_holder' && (
+                                                        <span className="text-xs text-slate-400 bg-white px-2 py-1 rounded border border-slate-100">
+                                                            {generatedText.length}文字
+                                                        </span>
+                                                    )}
+                                                    {generatedText.includes('⚠️') && <span className="text-red-500 font-bold flex items-center gap-1 text-xs"><Icon name="AlertTriangle" size={12}/> NGワード</span>}
+                                                </span>
+                                            </div>
+
+                                            {/* Image Holder Display Logic */}
+                                            {activeTab === 'image_holder' ? (
+                                                <div className="flex-1 p-6 bg-slate-50 overflow-y-auto">
+                                                    <div className="space-y-6">
+                                                        <div>
+                                                            <h4 className="text-sm font-bold text-slate-600 mb-2">画像 1</h4>
+                                                            {settings.imageHolder1 ? (
+                                                                <div className="rounded-lg overflow-hidden border border-slate-200 shadow-sm bg-white">
+                                                                    <img src={settings.imageHolder1} alt="画像1" className="w-full h-auto object-contain max-h-64" onError={(e) => e.target.src = 'https://placehold.co/400x300?text=Image+Error'} />
+                                                                </div>
+                                                            ) : (
+                                                                <div className="bg-white border-2 border-dashed border-slate-300 rounded-lg p-8 text-center text-slate-400">
+                                                                    <Icon name="Image" size={32} className="mx-auto mb-2 opacity-50" />
+                                                                    <p className="text-xs">設定画面で「画像ホルダー1」のURLを設定してください</p>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <div>
+                                                            <h4 className="text-sm font-bold text-slate-600 mb-2">画像 2</h4>
+                                                            {settings.imageHolder2 ? (
+                                                                <div className="rounded-lg overflow-hidden border border-slate-200 shadow-sm bg-white">
+                                                                    <img src={settings.imageHolder2} alt="画像2" className="w-full h-auto object-contain max-h-64" onError={(e) => e.target.src = 'https://placehold.co/400x300?text=Image+Error'} />
+                                                                </div>
+                                                            ) : (
+                                                                <div className="bg-white border-2 border-dashed border-slate-300 rounded-lg p-8 text-center text-slate-400">
+                                                                    <Icon name="Image" size={32} className="mx-auto mb-2 opacity-50" />
+                                                                    <p className="text-xs">設定画面で「画像ホルダー2」のURLを設定してください</p>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-xs text-slate-400 mt-4 bg-yellow-50 p-2 rounded border border-yellow-100">
+                                                            ※ ここにはQRコードやプロフィール写真など、投稿時によく使う画像を設定しておくと便利です。
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <textarea
+                                                    className="flex-1 w-full p-6 resize-none focus:outline-none text-base leading-relaxed text-slate-700 font-sans bg-transparent placeholder:text-slate-300"
+                                                    value={generatedText}
+                                                    onChange={(e) => setGeneratedText(e.target.value)}
+                                                    spellCheck="false"
+                                                    placeholder="ここに生成されたテキストが表示されます..."
+                                                ></textarea>
+                                            )}
+                                            
+                                            {/* Floating Copy Button (Only for text tabs) */}
+                                            {activeTab !== 'image_holder' && (
+                                                <div className="absolute bottom-6 right-6 flex gap-3">
+                                                    <button
+                                                        onClick={copyToClipboard}
+                                                        className="bg-primary-600 hover:bg-primary-700 text-white shadow-lg shadow-primary-600/30 px-6 py-3 rounded-full font-bold flex items-center gap-2 transition-all transform hover:-translate-y-1 hover:scale-105 active:scale-95"
+                                                    >
+                                                        <Icon name="Copy" size={18} />
+                                                        コピーする
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                        
+                                        <div className="text-center text-xs text-slate-400">
+                                            ※ 生成された文章は必ず内容を確認し、必要に応じて修正してください。
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Mobile Floating Button */}
+                    <div className="fixed bottom-6 right-6 sm:hidden z-30">
+                        <button 
+                            onClick={scrollToPreview}
+                            className="bg-primary-600 text-white px-5 py-3 rounded-full shadow-lg shadow-primary-600/40 font-bold flex items-center gap-2 animate-bounce"
+                        >
+                            <Icon name="ArrowDown" size={20} /> プレビュー
+                        </button>
+                    </div>
+
+                    {/* Modals */}
+                    {/* Help Modal */}
+                    <Modal isOpen={showHelp} onClose={() => setShowHelp(false)} title="使い方ガイド">
+                        <div className="space-y-6">
+                            <div>
+                                <h4 className="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2">
+                                    <div className="p-1.5 bg-blue-100 rounded text-blue-600"><Icon name="Target" size={16} /></div>
+                                    目的
+                                </h4>
+                                <p className="text-sm text-slate-600 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
+                                    税理士事務所の日々のSNS発信を「最短・最適」に行うための支援ツールです。専門用語の調整や各SNSに合わせたフォーマット変換を自動化し、投稿作成にかかる時間を大幅に削減します。
+                                </p>
+                            </div>
+                            
+                            <div>
+                                <h4 className="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2">
+                                    <div className="p-1.5 bg-blue-100 rounded text-blue-600"><Icon name="List" size={16} /></div>
+                                    ステップ
+                                </h4>
+                                <ul className="text-sm text-slate-600 space-y-4 bg-slate-50 p-5 rounded-xl border border-slate-100">
+                                    <li className="flex gap-3">
+                                        <span className="bg-white text-primary-600 font-bold w-6 h-6 flex items-center justify-center rounded-full border border-primary-100 text-xs shrink-0 shadow-sm">1</span>
+                                        <span><span className="font-bold text-slate-700">ネタを選ぶ</span><br/><span className="text-xs text-slate-500">左上の「税務カレンダー」から今月のトピックを選びます。</span></span>
+                                    </li>
+                                    <li className="flex gap-3">
+                                        <span className="bg-white text-primary-600 font-bold w-6 h-6 flex items-center justify-center rounded-full border border-primary-100 text-xs shrink-0 shadow-sm">2</span>
+                                        <span><span className="font-bold text-slate-700">詳細を入れる</span><br/><span className="text-xs text-slate-500">ターゲットや伝えたいポイントを入力・調整します（音声入力も可）。</span></span>
+                                    </li>
+                                    <li className="flex gap-3">
+                                        <span className="bg-white text-primary-600 font-bold w-6 h-6 flex items-center justify-center rounded-full border border-primary-100 text-xs shrink-0 shadow-sm">3</span>
+                                        <span><span className="font-bold text-slate-700">SNSを選ぶ</span><br/><span className="text-xs text-slate-500">右側のタブで投稿したい媒体（Instagram, LINEなど）を選びます。</span></span>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div className="text-center pt-2">
+                                <button 
+                                    onClick={() => setShowHelp(false)} 
+                                    className="bg-primary-600 hover:bg-primary-700 text-white font-bold py-2.5 px-8 rounded-full transition shadow-lg shadow-primary-500/30"
+                                >
+                                    使ってみる
+                                </button>
+                            </div>
+                        </div>
+                    </Modal>
+                    
+                    {/* Settings Modal - Styled & Expanded */}
+                    <Modal isOpen={showSettings} onClose={() => setShowSettings(false)} title="設定">
+                        <div className="space-y-6">
+                            
+                            {/* New Company Info Section */}
+                            <div className="space-y-3">
+                                <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2 pb-1 border-b border-slate-100">
+                                    <Icon name="Building" size={16} className="text-primary-500" />
+                                    事務所基本情報
+                                </h4>
+                                <div className="space-y-2">
+                                    <label className="text-xs font-bold text-slate-500">事務所/企業名</label>
+                                    <input
+                                        type="text"
+                                        className="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
+                                        placeholder="例：〇〇税理士事務所"
+                                        value={settings.companyName}
+                                        onChange={(e) => handleSettingChange('companyName', e.target.value)}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-xs font-bold text-slate-500">公式サイトURL</label>
+                                    <input
+                                        type="text"
+                                        className="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
+                                        placeholder="https://example.com"
+                                        value={settings.website}
+                                        onChange={(e) => handleSettingChange('website', e.target.value)}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-xs font-bold text-slate-500">お問い合わせURL</label>
+                                    <input
+                                        type="text"
+                                        className="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
+                                        placeholder="https://example.com/contact"
+                                        value={settings.contactUrl}
+                                        onChange={(e) => handleSettingChange('contactUrl', e.target.value)}
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Image Holder Settings */}
+                            <div className="space-y-3 pt-2">
+                                <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2 pb-1 border-b border-slate-100">
+                                    <Icon name="Image" size={16} className="text-primary-500" />
+                                    画像ホルダー設定
+                                </h4>
+                                <div className="space-y-2">
+                                    <label className="text-xs font-bold text-slate-500">画像ホルダー1 (URL)</label>
+                                    <input
+                                        type="text"
+                                        className="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
+                                        placeholder="https://example.com/profile.jpg"
+                                        value={settings.imageHolder1}
+                                        onChange={(e) => handleSettingChange('imageHolder1', e.target.value)}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-xs font-bold text-slate-500">画像ホルダー2 (URL)</label>
+                                    <input
+                                        type="text"
+                                        className="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
+                                        placeholder="https://example.com/qr-code.png"
+                                        value={settings.imageHolder2}
+                                        onChange={(e) => handleSettingChange('imageHolder2', e.target.value)}
+                                    />
+                                </div>
+                                <p className="text-[10px] text-slate-400">※ 画像のURLを入力してください（Googleドライブの公開リンクやHPの画像URLなど）。</p>
+                            </div>
+
+                            <div className="space-y-2 pt-2">
+                                <label className="text-sm font-bold text-slate-700">フリースペース（住所・営業時間など）</label>
+                                <textarea
+                                    rows="4"
+                                    className="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
+                                    value={settings.officeInfo}
+                                    onChange={(e) => handleSettingChange('officeInfo', e.target.value)}
+                                ></textarea>
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-sm font-bold text-slate-700">署名（Facebook等で使用）</label>
+                                <textarea
+                                    rows="5"
+                                    className="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
+                                    value={settings.signature}
+                                    onChange={(e) => handleSettingChange('signature', e.target.value)}
+                                ></textarea>
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-sm font-bold text-slate-700">NGワード（カンマ区切り）</label>
+                                <textarea
+                                    className="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
+                                    value={settings.ngWords}
+                                    onChange={(e) => handleSettingChange('ngWords', e.target.value)}
+                                ></textarea>
+                            </div>
+                            <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+                                <div>
+                                    <div className="text-sm font-bold text-slate-700">免責文の自動挿入</div>
+                                    <div className="text-xs text-slate-500">投稿末尾に定型文を追加します</div>
+                                </div>
+                                <div className="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in">
+                                    <input type="checkbox" name="toggle" id="toggle" className="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer" checked={settings.disclaimer} onChange={(e) => handleSettingChange('disclaimer', e.target.checked)}/>
+                                    <label htmlFor="toggle" className={`toggle-label block overflow-hidden h-6 rounded-full cursor-pointer ${settings.disclaimer ? 'bg-primary-600' : 'bg-slate-300'}`}></label>
+                                </div>
+                            </div>
+                            {settings.disclaimer && (
+                                <textarea
+                                    className="w-full border border-slate-200 rounded-xl p-3 text-sm mt-2 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
+                                    value={settings.disclaimerText}
+                                    onChange={(e) => handleSettingChange('disclaimerText', e.target.value)}
+                                ></textarea>
+                            )}
+                        </div>
+                    </Modal>
+
+                    {/* History Modal */}
+                    <Modal isOpen={showHistory} onClose={() => setShowHistory(false)} title="作成履歴">
+                        {history.length === 0 ? (
+                            <p className="text-slate-400 text-center py-8">履歴はありません</p>
+                        ) : (
+                            <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1 custom-scrollbar">
+                                {history.map(item => (
+                                    <div key={item.id} onClick={() => restoreHistory(item)} className="bg-white hover:bg-primary-50 border border-slate-200 p-4 rounded-xl cursor-pointer transition group shadow-sm hover:border-primary-200">
+                                        <div className="flex justify-between text-xs text-slate-400 mb-2">
+                                            <span>{item.date}</span>
+                                            <span className="uppercase bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200 group-hover:bg-white font-bold">{item.tab}</span>
+                                        </div>
+                                        <div className="font-bold text-slate-700 group-hover:text-primary-700 mb-1">{item.data.topic}</div>
+                                        <div className="text-xs text-slate-500 truncate">{item.data.keyPoint}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </Modal>
+
+                    {/* Toast Notification */}
+                    {toast && <Toast message={toast} onClose={() => setToast(null)} />}
+                </div>
+            );
+        };
+
+        // Render
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
